@@ -226,6 +226,21 @@ func main() {
 		return
 	}
 
+	// Output current date/time and task counts
+	now := time.Now().Format("2006-01-02 15:04:05")
+	pending := 0
+	sent := 0
+	for _, t := range tweets {
+		if t.Status == "sent" {
+			sent++
+		} else if t.Status == "ready" {
+			pending++
+		}
+	}
+	fmt.Printf("Current date/time: %s\n", now)
+	fmt.Printf("Pending tasks: %d\n", pending)
+	fmt.Printf("Sent tasks: %d\n", sent)
+
 	keyToID := make(map[string]string)
 
 	for i, t := range tweets {
