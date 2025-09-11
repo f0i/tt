@@ -83,6 +83,8 @@ func parseBlock(block string, loc *time.Location) TweetBlock {
 		}
 		lines = lines[1:]
 	}
+		lines = lines[1:]
+	}
 	var currentKey string
 	var currentValue strings.Builder
 	var text strings.Builder
@@ -205,21 +207,20 @@ func promptCredentials() Config {
 
 func main() {
 	flag.Usage = usage
-	tz := flag.String("z", "", "Timezone (e.g., CEST)")
-	u := flag.String("u", "", "Username (optional, to avoid API call)")
+	tz := flag.String("z", "", "Timezone (e.g., Europe/Berlin)")
+	u := flag.String("u", "", "Username")
 	flag.Parse()
-
 	filename := "tweets.txt"
-	if flag.NArg() > 0 {
-		filename = flag.Arg(0)
+	if len(os.Args) > 1 {
+		filename = os.Args[1]
 	}
 
 	var loc *time.Location
-	var err error
 	if *tz != "" {
+		var err error
 		loc, err = time.LoadLocation(*tz)
 		if err != nil {
-			log.Println("Invalid timezone:", err)
+			log.Printf("Invalid timezone: %v", err)
 			return
 		}
 	} else {
@@ -307,6 +308,12 @@ func main() {
 	fmt.Printf("Sent tasks: %d\n", sent)
 
 	keyToID := make(map[string]string)
+	// Load existing sent tweets' IDs
+	for _, t := range tweets {
+		if t.Status == "sent" && t.Id != "" {
+			keyToID[t.Key] = t.Id
+		}
+	}
 
 	for i, t := range tweets {
 		if t.Status != "ready" || t.Date.After(time.Now().In(loc)) {
@@ -317,7 +324,7 @@ func main() {
 			if id, ok := keyToID[t.ReplyTo]; ok {
 				replyID = &id
 			} else {
-				log.Printf("Reply to %s not found", t.ReplyTo)
+				log.Printf("Could not find tweet ID for key '%s' to reply to", t.ReplyTo)
 				continue
 			}
 		}
