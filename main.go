@@ -148,7 +148,7 @@ func saveConfig(config Config) error {
 }
 
 func promptCredentials() Config {
-	fmt.Println("To use this tool, you need Twitter API credentials.")
+	fmt.Println("To use this tool, you need X API credentials.")
 	fmt.Println("1. Go to https://developer.twitter.com/en/portal/dashboard")
 	fmt.Println("2. Create a new app or use an existing one.")
 	fmt.Println("3. In the app settings, note the API Key, API Key Secret, Access Token, and Access Token Secret.")
@@ -158,19 +158,19 @@ func promptCredentials() Config {
 	scanner := bufio.NewScanner(os.Stdin)
 	config := Config{}
 
-	fmt.Print("Enter Twitter API Key: ")
+	fmt.Print("Enter X API Key: ")
 	scanner.Scan()
 	config.APIKey = strings.TrimSpace(scanner.Text())
 
-	fmt.Print("Enter Twitter API Secret: ")
+	fmt.Print("Enter X API Secret: ")
 	scanner.Scan()
 	config.APISecret = strings.TrimSpace(scanner.Text())
 
-	fmt.Print("Enter Twitter Access Token: ")
+	fmt.Print("Enter X Access Token: ")
 	scanner.Scan()
 	config.AccessToken = strings.TrimSpace(scanner.Text())
 
-	fmt.Print("Enter Twitter Access Secret: ")
+	fmt.Print("Enter X Access Secret: ")
 	scanner.Scan()
 	config.AccessSecret = strings.TrimSpace(scanner.Text())
 
@@ -236,7 +236,7 @@ func main() {
 		}
 		tweets[i].Status = "sent"
 		tweets[i].Id = tweet.IDStr
-		tweets[i].Url = fmt.Sprintf("https://twitter.com/%s/status/%s", username, tweet.IDStr)
+		tweets[i].Url = fmt.Sprintf("https://x.com/%s/status/%s", username, tweet.IDStr)
 		keyToID[t.Key] = tweet.IDStr
 		log.Printf("Posted: %s", tweets[i].Url)
 	}
