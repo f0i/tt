@@ -18,6 +18,24 @@ import (
 	userlookuptypes "github.com/michimani/gotwi/user/userlookup/types"
 )
 
+func usage() {
+	fmt.Println("Usage: tweet-scheduler [options] [filename]")
+	fmt.Println("")
+	fmt.Println("Options:")
+	flag.PrintDefaults()
+	fmt.Println("")
+	fmt.Println("Filename: Path to the tweet file (default: tweets.txt)")
+	fmt.Println("")
+	fmt.Println("The tweet file format:")
+	fmt.Println("---")
+	fmt.Println("2025-09-12 09:00")
+	fmt.Println("status: ready")
+	fmt.Println("key: tweet1")
+	fmt.Println("")
+	fmt.Println("Tweet content here...")
+	fmt.Println("---")
+}
+
 type Config struct {
 	APIKey       string `json:"api_key"`
 	APISecret    string `json:"api_secret"`
@@ -181,6 +199,7 @@ func promptCredentials() Config {
 }
 
 func main() {
+	flag.Usage = usage
 	tz := flag.String("z", "", "Timezone (e.g., CEST)")
 	flag.Parse()
 
