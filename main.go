@@ -83,8 +83,6 @@ func parseBlock(block string, loc *time.Location) TweetBlock {
 		}
 		lines = lines[1:]
 	}
-		lines = lines[1:]
-	}
 	var currentKey string
 	var currentValue strings.Builder
 	var text strings.Builder
@@ -211,8 +209,9 @@ func main() {
 	u := flag.String("u", "", "Username")
 	flag.Parse()
 	filename := "tweets.txt"
-	if len(os.Args) > 1 {
-		filename = os.Args[1]
+	args := flag.Args()
+	if len(args) > 0 {
+		filename = args[0]
 	}
 
 	var loc *time.Location
