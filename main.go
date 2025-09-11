@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -35,7 +36,7 @@ type TweetBlock struct {
 	Url     string
 }
 
-func parseTweetFile(filename string) ([]TweetBlock, error) {
+func parseTweetFile(filename string, loc *time.Location) ([]TweetBlock, error) {
 	data, err := os.ReadFile(filename)
 	if err != nil {
 		return nil, err
@@ -47,18 +48,18 @@ func parseTweetFile(filename string) ([]TweetBlock, error) {
 		if strings.TrimSpace(block) == "" {
 			continue
 		}
-		tweet := parseBlock(block)
+		tweet := parseBlock(block, loc)
 		tweets = append(tweets, tweet)
 	}
 	return tweets, nil
 }
 
-func parseBlock(block string) TweetBlock {
+func parseBlock(block string, loc *time.Location) TweetBlock {
 	lines := strings.Split(block, "\n")
 	tweet := TweetBlock{}
 	if len(lines) > 0 {
 		dateStr := strings.TrimSpace(lines[0])
-		if t, err := time.Parse("2006-01-02 15:04", dateStr); err == nil {
+		if t, err := time.ParseInLocation("2006-01-02 15:04", dateStr, loc); err == nil {
 			tweet.Date = t
 		}
 		lines = lines[1:]
@@ -180,9 +181,24 @@ func promptCredentials() Config {
 }
 
 func main() {
+	tz := flag.String("z", "", "Timezone (e.g., CEST)")
+	flag.Parse()
+
 	filename := "tweets.txt"
-	if len(os.Args) > 1 {
-		filename = os.Args[1]
+	if flag.NArg() > 0 {
+		filename = flag.Arg(0)
+	}
+
+	var loc *time.Location
+	var err error
+	if *tz != "" {
+		loc, err = time.LoadLocation(*tz)
+		if err != nil {
+			log.Println("Invalid timezone:", err)
+			return
+		}
+	} else {
+		loc = time.Local
 	}
 
 	config, err := loadConfig()
@@ -225,14 +241,14 @@ func main() {
 	}
 	username := *userRes.Data.Username
 
-	tweets, err := parseTweetFile(filename)
+	tweets, err := parseTweetFile(filename, loc)
 	if err != nil {
 		log.Println(err)
 		return
 	}
 
 	// Output current date/time and task counts
-	now := time.Now().Format("2006-01-02 15:04:05 -0700 MST")
+	now := time.Now().In(loc).Format("2006-01-02 15:04:05 -0700 MST")
 	pending := 0
 	sent := 0
 	for _, t := range tweets {
@@ -249,7 +265,7 @@ func main() {
 	keyToID := make(map[string]string)
 
 	for i, t := range tweets {
-		if t.Status != "ready" || t.Date.After(time.Now()) {
+		if t.Status != "ready" || t.Date.After(time.Now().In(loc)) {
 			continue
 		}
 		var replyID *string
