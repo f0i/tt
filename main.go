@@ -197,6 +197,10 @@ func main() {
 		return
 	}
 
+	// Set env vars for gotwi
+	os.Setenv("GOTWI_API_KEY", config.APIKey)
+	os.Setenv("GOTWI_API_KEY_SECRET", config.APISecret)
+
 	client, err := gotwi.NewClient(&gotwi.NewClientInput{
 		AuthenticationMethod: gotwi.AuthenMethodOAuth1UserContext,
 		OAuthToken:           config.AccessToken,
