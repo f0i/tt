@@ -148,6 +148,13 @@ func saveConfig(config Config) error {
 }
 
 func promptCredentials() Config {
+	fmt.Println("To use this tool, you need Twitter API credentials.")
+	fmt.Println("1. Go to https://developer.twitter.com/en/portal/dashboard")
+	fmt.Println("2. Create a new app or use an existing one.")
+	fmt.Println("3. In the app settings, note the API Key, API Key Secret, Access Token, and Access Token Secret.")
+	fmt.Println("4. Ensure your app has 'Read and Write' permissions.")
+	fmt.Println("")
+
 	scanner := bufio.NewScanner(os.Stdin)
 	config := Config{}
 
