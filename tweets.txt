@@ -9,8 +9,18 @@ Identify makes login on the IC easy – try it out today!
 https://login.f0i.de
 ---
 2025-09-11 19:12
-status: ready
+status: sent
 reply_to: tweet1
+id: 1966211039709598021
+url: https://x.com/roadblock_icp/status/1966211039709598021
 
 100% On Chain, 100% Open Source
 https://github.com/f0i/identify
+---
+2025-09-11 20:53
+status: sent
+media: media/feedback-g5y.jpeg
+id: 1966213659148832930
+url: https://x.com/roadblock_icp/status/1966213659148832930
+
+Stop losing user feedback to closed systems. Feedback Gateway stores it directly on-chain.
