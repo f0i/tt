@@ -1,15 +1,11 @@
 ---
-2025-09-12 09:00
+0001-01-01 00:00
 status: ready
 key: tweet1
 
 Identify makes login on the IC easy – try it out today!
 https://identify.f0i.de
-
 ---
 2025-09-12 09:01
 status: ready
 reply_to: tweet1
-
-Step 2: Use POI to track your influence on-chain!
-https://poi.f0i.de

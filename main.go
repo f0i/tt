@@ -2,16 +2,19 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/dghubble/go-twitter/twitter"
-	"github.com/dghubble/oauth1"
+	"github.com/michimani/gotwi"
+	"github.com/michimani/gotwi/tweet/managetweet"
+	"github.com/michimani/gotwi/tweet/managetweet/types"
+	"github.com/michimani/gotwi/user/userlookup"
+	userlookuptypes "github.com/michimani/gotwi/user/userlookup/types"
 )
 
 type Config struct {
@@ -116,17 +119,16 @@ func setField(tweet *TweetBlock, key, value string) {
 	}
 }
 
-func postTweet(client *twitter.Client, text string, replyToID *string) (*twitter.Tweet, error) {
-	params := &twitter.StatusUpdateParams{}
-	if replyToID != nil {
-		id, err := strconv.ParseInt(*replyToID, 10, 64)
-		if err != nil {
-			return nil, err
-		}
-		params.InReplyToStatusID = id
+func postTweet(client *gotwi.Client, text string, replyToID *string) (*types.CreateOutput, error) {
+	input := &types.CreateInput{
+		Text: &text,
 	}
-	tweet, _, err := client.Statuses.Update(text, params)
-	return tweet, err
+	if replyToID != nil {
+		input.Reply = &types.CreateInputReply{
+			InReplyToTweetID: *replyToID,
+		}
+	}
+	return managetweet.Create(context.Background(), client, input)
 }
 
 func loadConfig() (Config, error) {
@@ -195,18 +197,24 @@ func main() {
 		return
 	}
 
-	oauthConfig := oauth1.NewConfig(config.APIKey, config.APISecret)
-	token := oauth1.NewToken(config.AccessToken, config.AccessSecret)
-	httpClient := oauthConfig.Client(oauth1.NoContext, token)
-	client := twitter.NewClient(httpClient)
-
-	// Get username
-	user, _, err := client.Accounts.VerifyCredentials(&twitter.AccountVerifyParams{})
+	client, err := gotwi.NewClient(&gotwi.NewClientInput{
+		AuthenticationMethod: gotwi.AuthenMethodOAuth1UserContext,
+		OAuthToken:           config.AccessToken,
+		OAuthTokenSecret:     config.AccessSecret,
+	})
 	if err != nil {
 		log.Println(err)
 		return
 	}
-	username := user.ScreenName
+
+	// Get username
+	userInput := &userlookuptypes.GetMeInput{}
+	userRes, err := userlookup.GetMe(context.Background(), client, userInput)
+	if err != nil {
+		log.Println(err)
+		return
+	}
+	username := userRes.Data.Username
 
 	tweets, err := parseTweetFile("tweets.txt")
 	if err != nil {
@@ -229,15 +237,15 @@ func main() {
 				continue
 			}
 		}
-		tweet, err := postTweet(client, t.Text, replyID)
+		res, err := postTweet(client, t.Text, replyID)
 		if err != nil {
 			log.Println(err)
 			continue
 		}
 		tweets[i].Status = "sent"
-		tweets[i].Id = tweet.IDStr
-		tweets[i].Url = fmt.Sprintf("https://x.com/%s/status/%s", username, tweet.IDStr)
-		keyToID[t.Key] = tweet.IDStr
+		tweets[i].Id = *res.Data.ID
+		tweets[i].Url = fmt.Sprintf("https://x.com/%s/status/%s", username, *res.Data.ID)
+		keyToID[t.Key] = *res.Data.ID
 		log.Printf("Posted: %s", tweets[i].Url)
 	}
 
