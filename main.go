@@ -1,0 +1,271 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"log"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/dghubble/go-twitter/twitter"
+	"github.com/dghubble/oauth1"
+)
+
+type Config struct {
+	APIKey       string `json:"api_key"`
+	APISecret    string `json:"api_secret"`
+	AccessToken  string `json:"access_token"`
+	AccessSecret string `json:"access_secret"`
+}
+
+type TweetBlock struct {
+	Date    time.Time
+	Status  string
+	Key     string
+	Text    string
+	Media   string
+	ReplyTo string
+	Id      string
+	Url     string
+}
+
+func parseTweetFile(filename string) ([]TweetBlock, error) {
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		return nil, err
+	}
+	content := string(data)
+	blocks := strings.Split(content, "\n---\n")
+	var tweets []TweetBlock
+	for _, block := range blocks {
+		if strings.TrimSpace(block) == "" {
+			continue
+		}
+		tweet := parseBlock(block)
+		tweets = append(tweets, tweet)
+	}
+	return tweets, nil
+}
+
+func parseBlock(block string) TweetBlock {
+	lines := strings.Split(block, "\n")
+	tweet := TweetBlock{}
+	if len(lines) > 0 {
+		dateStr := strings.TrimSpace(lines[0])
+		if t, err := time.Parse("2006-01-02 15:04", dateStr); err == nil {
+			tweet.Date = t
+		}
+		lines = lines[1:]
+	}
+	var currentKey string
+	var currentValue strings.Builder
+	var text strings.Builder
+	isText := false
+	for _, line := range lines {
+		originalLine := line
+		line = strings.TrimSpace(line)
+		if !isText && strings.Contains(line, ":") && !strings.HasPrefix(originalLine, " ") && !strings.HasPrefix(originalLine, "\t") {
+			// new key
+			if currentKey != "" {
+				setField(&tweet, currentKey, strings.TrimSpace(currentValue.String()))
+			}
+			parts := strings.SplitN(line, ":", 2)
+			currentKey = strings.TrimSpace(parts[0])
+			currentValue.Reset()
+			if len(parts) > 1 {
+				currentValue.WriteString(strings.TrimSpace(parts[1]))
+			}
+		} else if line == "" {
+			// empty line
+			if currentKey != "" {
+				setField(&tweet, currentKey, strings.TrimSpace(currentValue.String()))
+				currentKey = ""
+			}
+		} else {
+			// text
+			isText = true
+			text.WriteString(originalLine + "\n")
+		}
+	}
+	if currentKey != "" {
+		setField(&tweet, currentKey, strings.TrimSpace(currentValue.String()))
+	}
+	if text.Len() > 0 {
+		tweet.Text = strings.TrimSpace(text.String())
+	}
+	return tweet
+}
+
+func setField(tweet *TweetBlock, key, value string) {
+	switch key {
+	case "status":
+		tweet.Status = value
+	case "key":
+		tweet.Key = value
+	case "media":
+		tweet.Media = value
+	case "reply_to":
+		tweet.ReplyTo = value
+	case "id":
+		tweet.Id = value
+	case "url":
+		tweet.Url = value
+	}
+}
+
+func postTweet(client *twitter.Client, text string, replyToID *string) (*twitter.Tweet, error) {
+	params := &twitter.StatusUpdateParams{}
+	if replyToID != nil {
+		id, err := strconv.ParseInt(*replyToID, 10, 64)
+		if err != nil {
+			return nil, err
+		}
+		params.InReplyToStatusID = id
+	}
+	tweet, _, err := client.Statuses.Update(text, params)
+	return tweet, err
+}
+
+func loadConfig() (Config, error) {
+	var config Config
+	data, err := os.ReadFile("config.json")
+	if err != nil {
+		return config, err
+	}
+	err = json.Unmarshal(data, &config)
+	return config, err
+}
+
+func saveConfig(config Config) error {
+	data, err := json.MarshalIndent(config, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile("config.json", data, 0600)
+}
+
+func promptCredentials() Config {
+	scanner := bufio.NewScanner(os.Stdin)
+	config := Config{}
+
+	fmt.Print("Enter Twitter API Key: ")
+	scanner.Scan()
+	config.APIKey = strings.TrimSpace(scanner.Text())
+
+	fmt.Print("Enter Twitter API Secret: ")
+	scanner.Scan()
+	config.APISecret = strings.TrimSpace(scanner.Text())
+
+	fmt.Print("Enter Twitter Access Token: ")
+	scanner.Scan()
+	config.AccessToken = strings.TrimSpace(scanner.Text())
+
+	fmt.Print("Enter Twitter Access Secret: ")
+	scanner.Scan()
+	config.AccessSecret = strings.TrimSpace(scanner.Text())
+
+	return config
+}
+
+func main() {
+	config, err := loadConfig()
+	if err != nil {
+		fmt.Println("Config file not found or invalid. Please enter your Twitter credentials.")
+		config = promptCredentials()
+		err = saveConfig(config)
+		if err != nil {
+			log.Println("Failed to save config:", err)
+			return
+		}
+		fmt.Println("Config saved to config.json")
+	}
+
+	if config.APIKey == "" || config.APISecret == "" || config.AccessToken == "" || config.AccessSecret == "" {
+		fmt.Println("Incomplete config. Please update config.json or re-run to enter credentials.")
+		return
+	}
+
+	oauthConfig := oauth1.NewConfig(config.APIKey, config.APISecret)
+	token := oauth1.NewToken(config.AccessToken, config.AccessSecret)
+	httpClient := oauthConfig.Client(oauth1.NoContext, token)
+	client := twitter.NewClient(httpClient)
+
+	// Get username
+	user, _, err := client.Accounts.VerifyCredentials(&twitter.AccountVerifyParams{})
+	if err != nil {
+		log.Println(err)
+		return
+	}
+	username := user.ScreenName
+
+	tweets, err := parseTweetFile("tweets.txt")
+	if err != nil {
+		log.Println(err)
+		return
+	}
+
+	keyToID := make(map[string]string)
+
+	for i, t := range tweets {
+		if t.Status != "ready" || t.Date.After(time.Now()) {
+			continue
+		}
+		var replyID *string
+		if t.ReplyTo != "" {
+			if id, ok := keyToID[t.ReplyTo]; ok {
+				replyID = &id
+			} else {
+				log.Printf("Reply to %s not found", t.ReplyTo)
+				continue
+			}
+		}
+		tweet, err := postTweet(client, t.Text, replyID)
+		if err != nil {
+			log.Println(err)
+			continue
+		}
+		tweets[i].Status = "sent"
+		tweets[i].Id = tweet.IDStr
+		tweets[i].Url = fmt.Sprintf("https://twitter.com/%s/status/%s", username, tweet.IDStr)
+		keyToID[t.Key] = tweet.IDStr
+		log.Printf("Posted: %s", tweets[i].Url)
+	}
+
+	err = writeTweetFile("tweets.txt", tweets)
+	if err != nil {
+		fmt.Println(err)
+	}
+}
+
+func writeTweetFile(filename string, tweets []TweetBlock) error {
+	var content strings.Builder
+	for _, t := range tweets {
+		content.WriteString("---\n")
+		content.WriteString(t.Date.Format("2006-01-02 15:04") + "\n")
+		if t.Status != "" {
+			content.WriteString(fmt.Sprintf("status: %s\n", t.Status))
+		}
+		if t.Key != "" {
+			content.WriteString(fmt.Sprintf("key: %s\n", t.Key))
+		}
+		if t.Media != "" {
+			content.WriteString(fmt.Sprintf("media: %s\n", t.Media))
+		}
+		if t.ReplyTo != "" {
+			content.WriteString(fmt.Sprintf("reply_to: %s\n", t.ReplyTo))
+		}
+		if t.Id != "" {
+			content.WriteString(fmt.Sprintf("id: %s\n", t.Id))
+		}
+		if t.Url != "" {
+			content.WriteString(fmt.Sprintf("url: %s\n", t.Url))
+		}
+		if t.Text != "" {
+			content.WriteString("\n" + t.Text + "\n")
+		}
+	}
+	return os.WriteFile(filename, []byte(content.String()), 0644)
+}
