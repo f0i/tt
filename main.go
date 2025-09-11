@@ -230,45 +230,9 @@ func main() {
 		log.Println(err)
 		return
 	}
-		fmt.Println("Config saved to config.json")
-	}
-
-	if config.APIKey == "" || config.APISecret == "" || config.AccessToken == "" || config.AccessSecret == "" {
-		fmt.Println("Incomplete config. Please update config.json or re-run to enter credentials.")
-		return
-	}
-
-	// Set env vars for gotwi
-	os.Setenv("GOTWI_API_KEY", config.APIKey)
-	os.Setenv("GOTWI_API_KEY_SECRET", config.APISecret)
-
-	client, err := gotwi.NewClient(&gotwi.NewClientInput{
-		AuthenticationMethod: gotwi.AuthenMethodOAuth1UserContext,
-		OAuthToken:           config.AccessToken,
-		OAuthTokenSecret:     config.AccessSecret,
-	})
-	if err != nil {
-		log.Println(err)
-		return
-	}
-
-	// Get username
-	userInput := &userlookuptypes.GetMeInput{}
-	userRes, err := userlookup.GetMe(context.Background(), client, userInput)
-	if err != nil {
-		log.Println(err)
-		return
-	}
-	username := *userRes.Data.Username
-
-	tweets, err := parseTweetFile("tweets.txt")
-	if err != nil {
-		log.Println(err)
-		return
-	}
 
 	// Output current date/time and task counts
-	now := time.Now().Local().Format("2006-01-02 15:04:05 MST")
+	now := time.Now().Format("2006-01-02 15:04:05 -0700 MST")
 	pending := 0
 	sent := 0
 	for _, t := range tweets {
