@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
@@ -12,6 +13,8 @@ import (
 	"time"
 
 	"github.com/michimani/gotwi"
+	"github.com/michimani/gotwi/media/upload"
+	mediatypes "github.com/michimani/gotwi/media/upload/types"
 	"github.com/michimani/gotwi/tweet/managetweet"
 	"github.com/michimani/gotwi/tweet/managetweet/types"
 	"github.com/michimani/gotwi/user/userlookup"
@@ -139,7 +142,7 @@ func setField(tweet *TweetBlock, key, value string) {
 	}
 }
 
-func postTweet(client *gotwi.Client, text string, replyToID *string) (*types.CreateOutput, error) {
+func postTweet(client *gotwi.Client, text string, replyToID *string, mediaPath string) (*types.CreateOutput, error) {
 	input := &types.CreateInput{
 		Text: &text,
 	}
@@ -148,7 +151,61 @@ func postTweet(client *gotwi.Client, text string, replyToID *string) (*types.Cre
 			InReplyToTweetID: *replyToID,
 		}
 	}
+	if mediaPath != "" {
+		mediaID, err := uploadMedia(client, mediaPath)
+		if err != nil {
+			return nil, err
+		}
+		input.Media = &types.CreateInputMedia{
+			MediaIDs: []string{mediaID},
+		}
+	}
 	return managetweet.Create(context.Background(), client, input)
+}
+
+func uploadMedia(client *gotwi.Client, filePath string) (string, error) {
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return "", err
+	}
+	// Detect media type, for simplicity assume jpeg
+	mediaType := "image/jpeg"
+	if strings.HasSuffix(filePath, ".png") {
+		mediaType = "image/png"
+	} else if strings.HasSuffix(filePath, ".gif") {
+		mediaType = "image/gif"
+	} else if strings.HasSuffix(filePath, ".mp4") {
+		mediaType = "video/mp4"
+	}
+	// Initialize
+	initInput := &mediatypes.InitializeInput{
+		TotalBytes: len(data),
+		MediaType:  mediatypes.MediaType(mediaType),
+	}
+	initRes, err := upload.Initialize(context.Background(), client, initInput)
+	if err != nil {
+		return "", err
+	}
+	mediaID := initRes.Data.MediaID
+	// Append
+	appendInput := &mediatypes.AppendInput{
+		MediaID:      mediaID,
+		SegmentIndex: 0,
+		Media:        bytes.NewReader(data),
+	}
+	_, err = upload.Append(context.Background(), client, appendInput)
+	if err != nil {
+		return "", err
+	}
+	// Finalize
+	finalizeInput := &mediatypes.FinalizeInput{
+		MediaID: mediaID,
+	}
+	_, err = upload.Finalize(context.Background(), client, finalizeInput)
+	if err != nil {
+		return "", err
+	}
+	return mediaID, nil
 }
 
 func loadConfig() (Config, error) {
@@ -332,7 +389,7 @@ func main() {
 		} else {
 			log.Printf("Calling API: CreateTweet with text: %s", t.Text)
 		}
-		res, err := postTweet(client, t.Text, replyID)
+		res, err := postTweet(client, t.Text, replyID, t.Media)
 		if err != nil {
 			log.Println(err)
 			continue
