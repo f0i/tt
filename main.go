@@ -218,7 +218,7 @@ func main() {
 		log.Println(err)
 		return
 	}
-	username := userRes.Data.Username
+	username := *userRes.Data.Username
 
 	tweets, err := parseTweetFile("tweets.txt")
 	if err != nil {
