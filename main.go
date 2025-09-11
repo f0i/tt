@@ -180,15 +180,56 @@ func promptCredentials() Config {
 }
 
 func main() {
+	filename := "tweets.txt"
+	if len(os.Args) > 1 {
+		filename = os.Args[1]
+	}
+
 	config, err := loadConfig()
 	if err != nil {
-		fmt.Println("Config file not found or invalid. Please enter your Twitter credentials.")
+		fmt.Println("Config file not found or invalid. Please enter your X credentials.")
 		config = promptCredentials()
 		err = saveConfig(config)
 		if err != nil {
 			log.Println("Failed to save config:", err)
 			return
 		}
+		fmt.Println("Config saved to config.json")
+	}
+
+	if config.APIKey == "" || config.APISecret == "" || config.AccessToken == "" || config.AccessSecret == "" {
+		fmt.Println("Incomplete config. Please update config.json or re-run to enter credentials.")
+		return
+	}
+
+	// Set env vars for gotwi
+	os.Setenv("GOTWI_API_KEY", config.APIKey)
+	os.Setenv("GOTWI_API_KEY_SECRET", config.APISecret)
+
+	client, err := gotwi.NewClient(&gotwi.NewClientInput{
+		AuthenticationMethod: gotwi.AuthenMethodOAuth1UserContext,
+		OAuthToken:           config.AccessToken,
+		OAuthTokenSecret:     config.AccessSecret,
+	})
+	if err != nil {
+		log.Println(err)
+		return
+	}
+
+	// Get username
+	userInput := &userlookuptypes.GetMeInput{}
+	userRes, err := userlookup.GetMe(context.Background(), client, userInput)
+	if err != nil {
+		log.Println(err)
+		return
+	}
+	username := *userRes.Data.Username
+
+	tweets, err := parseTweetFile(filename)
+	if err != nil {
+		log.Println(err)
+		return
+	}
 		fmt.Println("Config saved to config.json")
 	}
 
@@ -268,9 +309,9 @@ func main() {
 		log.Printf("Posted: %s", tweets[i].Url)
 	}
 
-	err = writeTweetFile("tweets.txt", tweets)
+	err = writeTweetFile(filename, tweets)
 	if err != nil {
-		fmt.Println(err)
+		log.Println(err)
 	}
 }
 
