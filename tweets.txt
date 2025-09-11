@@ -1,11 +1,16 @@
 ---
 0001-01-01 00:00
-status: ready
+status: sent
 key: tweet1
+id: 1966187779341132202
+url: https://x.com/roadblock_icp/status/1966187779341132202
 
 Identify makes login on the IC easy – try it out today!
-https://identify.f0i.de
+https://login.f0i.de
 ---
 2025-09-12 09:01
 status: ready
 reply_to: tweet1
+
+100% On Chain, 100% Open Source
+https://github.com/f0i/identify
