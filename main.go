@@ -238,6 +238,14 @@ func main() {
 		fmt.Println("Config saved to config.json")
 	}
 
+	if *u != "" {
+		config.Username = *u
+		err = saveConfig(config)
+		if err != nil {
+			log.Println("Failed to save config:", err)
+		}
+	}
+
 	if config.APIKey == "" || config.APISecret == "" || config.AccessToken == "" || config.AccessSecret == "" {
 		fmt.Println("Incomplete config. Please update config.json or re-run to enter credentials.")
 		return
@@ -258,14 +266,24 @@ func main() {
 	}
 
 	// Get username
-	log.Printf("Calling API: GetMe")
-	userInput := &userlookuptypes.GetMeInput{}
-	userRes, err := userlookup.GetMe(context.Background(), client, userInput)
-	if err != nil {
-		log.Println(err)
-		return
+	var username string
+	if config.Username != "" {
+		username = config.Username
+	} else {
+		log.Printf("Calling API: GetMe")
+		userInput := &userlookuptypes.GetMeInput{}
+		userRes, err := userlookup.GetMe(context.Background(), client, userInput)
+		if err != nil {
+			log.Println(err)
+			return
+		}
+		username = *userRes.Data.Username
+		config.Username = username
+		err = saveConfig(config)
+		if err != nil {
+			log.Println("Failed to save config:", err)
+		}
 	}
-	username := *userRes.Data.Username
 
 	tweets, err := parseTweetFile(filename, loc)
 	if err != nil {
