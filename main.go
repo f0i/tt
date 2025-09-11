@@ -41,6 +41,7 @@ type Config struct {
 	APISecret    string `json:"api_secret"`
 	AccessToken  string `json:"access_token"`
 	AccessSecret string `json:"access_secret"`
+	Username     string `json:"username"`
 }
 
 type TweetBlock struct {
@@ -195,12 +196,17 @@ func promptCredentials() Config {
 	scanner.Scan()
 	config.AccessSecret = strings.TrimSpace(scanner.Text())
 
+	fmt.Print("Enter X Username: ")
+	scanner.Scan()
+	config.Username = strings.TrimSpace(scanner.Text())
+
 	return config
 }
 
 func main() {
 	flag.Usage = usage
 	tz := flag.String("z", "", "Timezone (e.g., CEST)")
+	u := flag.String("u", "", "Username (optional, to avoid API call)")
 	flag.Parse()
 
 	filename := "tweets.txt"
