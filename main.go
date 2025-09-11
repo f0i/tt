@@ -227,7 +227,7 @@ func main() {
 	}
 
 	// Output current date/time and task counts
-	now := time.Now().Format("2006-01-02 15:04:05")
+	now := time.Now().Local().Format("2006-01-02 15:04:05 MST")
 	pending := 0
 	sent := 0
 	for _, t := range tweets {
