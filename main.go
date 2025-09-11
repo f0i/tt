@@ -252,6 +252,7 @@ func main() {
 	}
 
 	// Get username
+	log.Printf("Calling API: GetMe")
 	userInput := &userlookuptypes.GetMeInput{}
 	userRes, err := userlookup.GetMe(context.Background(), client, userInput)
 	if err != nil {
@@ -295,6 +296,11 @@ func main() {
 				log.Printf("Reply to %s not found", t.ReplyTo)
 				continue
 			}
+		}
+		if len(t.Text) > 50 {
+			log.Printf("Calling API: CreateTweet with text: %s...", t.Text[:50])
+		} else {
+			log.Printf("Calling API: CreateTweet with text: %s", t.Text)
 		}
 		res, err := postTweet(client, t.Text, replyID)
 		if err != nil {
