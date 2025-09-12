@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -22,12 +23,12 @@ import (
 )
 
 func usage() {
-	fmt.Println("Usage: tweet-scheduler [options] [filename]")
+	fmt.Println("Usage: tweet-scheduler [options] [directory]")
 	fmt.Println("")
 	fmt.Println("Options:")
 	flag.PrintDefaults()
 	fmt.Println("")
-	fmt.Println("Filename: Path to the tweet file (default: tweets.txt)")
+	fmt.Println("Directory: Path to the tweet directory (default: tweets)")
 	fmt.Println("")
 	fmt.Println("The tweet file format:")
 	fmt.Println("---")
@@ -40,22 +41,25 @@ func usage() {
 }
 
 type Config struct {
-	APIKey       string `json:"api_key"`
-	APISecret    string `json:"api_secret"`
-	AccessToken  string `json:"access_token"`
-	AccessSecret string `json:"access_secret"`
-	Username     string `json:"username"`
+	APIKey          string `json:"api_key"`
+	APISecret       string `json:"api_secret"`
+	AccessToken     string `json:"access_token"`
+	AccessSecret    string `json:"access_secret"`
+	Username        string `json:"username"`
+	HfToken         string `json:"hf_token"`
+	OpenRouterToken string `json:"openrouter_token"`
 }
 
 type TweetBlock struct {
-	Date    time.Time
-	Status  string
-	Key     string
-	Text    string
-	Media   string
-	ReplyTo string
-	Id      string
-	Url     string
+	Date     time.Time
+	Status   string
+	Key      string
+	Text     string
+	Media    string
+	ReplyTo  string
+	Id       string
+	Url      string
+	FilePath string
 }
 
 func parseTweetFile(filename string, loc *time.Location) ([]TweetBlock, error) {
@@ -74,6 +78,29 @@ func parseTweetFile(filename string, loc *time.Location) ([]TweetBlock, error) {
 		tweets = append(tweets, tweet)
 	}
 	return tweets, nil
+}
+
+func parseTweetDir(dir string, loc *time.Location) ([]TweetBlock, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var allTweets []TweetBlock
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".txt") {
+			continue
+		}
+		filename := filepath.Join(dir, entry.Name())
+		tweets, err := parseTweetFile(filename, loc)
+		if err != nil {
+			return nil, err
+		}
+		for i := range tweets {
+			tweets[i].FilePath = filename
+		}
+		allTweets = append(allTweets, tweets...)
+	}
+	return allTweets, nil
 }
 
 func parseBlock(block string, loc *time.Location) TweetBlock {
@@ -142,7 +169,7 @@ func setField(tweet *TweetBlock, key, value string) {
 	}
 }
 
-func postTweet(client *gotwi.Client, text string, replyToID *string, mediaPath string) (*types.CreateOutput, error) {
+func postTweet(client *gotwi.Client, text string, replyToID *string, mediaPath string, tweetDir string) (*types.CreateOutput, error) {
 	input := &types.CreateInput{
 		Text: &text,
 	}
@@ -152,7 +179,7 @@ func postTweet(client *gotwi.Client, text string, replyToID *string, mediaPath s
 		}
 	}
 	if mediaPath != "" {
-		mediaID, err := uploadMedia(client, mediaPath)
+		mediaID, err := uploadMedia(client, mediaPath, tweetDir)
 		if err != nil {
 			return nil, err
 		}
@@ -163,7 +190,8 @@ func postTweet(client *gotwi.Client, text string, replyToID *string, mediaPath s
 	return managetweet.Create(context.Background(), client, input)
 }
 
-func uploadMedia(client *gotwi.Client, filePath string) (string, error) {
+func uploadMedia(client *gotwi.Client, mediaPath string, tweetDir string) (string, error) {
+	filePath := filepath.Join(tweetDir, mediaPath)
 	data, err := os.ReadFile(filePath)
 	if err != nil {
 		return "", err
@@ -265,10 +293,10 @@ func main() {
 	tz := flag.String("z", "", "Timezone (e.g., Europe/Berlin)")
 	u := flag.String("u", "", "Username")
 	flag.Parse()
-	filename := "tweets.txt"
+	tweetDir := "tweets"
 	args := flag.Args()
 	if len(args) > 0 {
-		filename = args[0]
+		tweetDir = args[0]
 	}
 
 	var loc *time.Location
@@ -342,7 +370,7 @@ func main() {
 		}
 	}
 
-	tweets, err := parseTweetFile(filename, loc)
+	tweets, err := parseTweetDir(tweetDir, loc)
 	if err != nil {
 		log.Println(err)
 		return
@@ -389,7 +417,7 @@ func main() {
 		} else {
 			log.Printf("Calling API: CreateTweet with text: %s", t.Text)
 		}
-		res, err := postTweet(client, t.Text, replyID, t.Media)
+		res, err := postTweet(client, t.Text, replyID, t.Media, tweetDir)
 		if err != nil {
 			log.Println(err)
 			continue
@@ -401,9 +429,18 @@ func main() {
 		log.Printf("Posted: %s", tweets[i].Url)
 	}
 
-	err = writeTweetFile(filename, tweets)
-	if err != nil {
-		log.Println(err)
+	// Group tweets by file
+	tweetMap := make(map[string][]TweetBlock)
+	for _, t := range tweets {
+		tweetMap[t.FilePath] = append(tweetMap[t.FilePath], t)
+	}
+
+	// Write back to original files
+	for file, ts := range tweetMap {
+		err = writeTweetFile(file, ts)
+		if err != nil {
+			log.Println(err)
+		}
 	}
 }
 
